@@ -280,10 +280,10 @@ soldier_update :: proc(world: ^World, resources: ^Resources, id: Soldier_Id, com
 	}
 }
 
-// Gravity is original Soldat's, 1.0 times the world's; only the damping is
-// Soldank++'s gostek-skeleton value, 0.9945 instead of 0.99, to try it alone.
-SOLDIER_GRAVITY :: f32(1.0)
-SOLDIER_DAMPING :: f32(0.9945)
+// Damping is original Soldat's 0.99; only the gravity is Soldank++'s
+// gostek-skeleton value, 1.06 times the world's, to try it alone.
+SOLDIER_GRAVITY :: f32(1.06)
+SOLDIER_DAMPING :: f32(0.99)
 
 // Euler on the body's one particle, before the controls.
 soldier_integrate :: proc(soldier: ^Soldier, gravity: f32) {
