@@ -10,7 +10,7 @@ import "../utils"
 // sent over and over, unreliably, a lost one replaced by the next; news goes once, in
 // order. The two streams' messages are stream.odin's.
 
-VERSION :: 22 // of the wire: a client of another can't join; 22 is original soldier gravity and damping
+VERSION :: 17 // of the wire: a client of another can't join; the first version after the official 16
 DEFAULT_PORT :: 23073
 
 Name :: utils.Short_String(24)     // a player's
