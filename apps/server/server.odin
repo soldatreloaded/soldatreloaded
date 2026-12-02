@@ -208,6 +208,7 @@ settings_from :: proc(config: ^res.Server_Config, weapons: res.Weapon_Table) -> 
 	s.max_grenades = clamp(config.server.max_grenades, 0, 5)
 	s.medikit_cooldown = max(config.server.medikit_cooldown, 0) // sv_healthcooldown: seconds, 0 for none
 	s.guns_off = res.guns_off(config.guns)
+	if !config.server.shuriken do s.guns_off += {.Shuriken}
 	s.weapons = weapons
 	return s
 }
