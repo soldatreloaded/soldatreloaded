@@ -74,7 +74,7 @@ Line :: struct {
 	limit:       i32, // the captures that win, as the Map said
 	grenades:    i32, // the grenades a soldier carries at most, as the Map said
 	guns_off:    res.Weapon_Set, // the guns the server gives nobody, as the Map said
-	rope:        bool, // the rope gear is allowed, as the Map said
+	time_left:   i32, // the round's clock in ticks, as the Map said
 	map_dir:     string, // where the round's map was found: the data's, or the downloads'
 	mapped:      bool, // a Map not yet taken (line_take_map)
 	fetch:       Fetch, // the round's map, while it comes from the server
@@ -158,6 +158,7 @@ line_disconnect :: proc(n: ^Line) {
 		return
 	}
 	if n.link.host == nil do return
+	eats_log(n)
 	network.net_close(&n.link)
 	n.state = .Off
 	n.vote = {}
@@ -324,6 +325,12 @@ line_weapons_apply :: proc(n: ^Line, game: ^sim.Game) {
 	game.resources.weapons = sim.weapons_make(weapons)
 }
 
+// The round's clock as the Map told it onto `game`, a world just made for it: the
+// server's from the first frame, not the game's own default, till the snapshots say.
+line_clock_apply :: proc(n: ^Line, game: ^sim.Game) {
+	game.round.time_left = n.time_left
+}
+
 // My round trip, and how much it varies, in milliseconds; none with no line.
 line_jitter :: proc(n: ^Line) -> int {
 	if !line_live(n) || n.link.peer == nil do return 0
@@ -385,13 +392,14 @@ heard :: proc(n: ^Line, game: ^sim.Game, data: []u8) {
 		m: network.Msg_Map
 		network.msg_map(&b, &m)
 		if !network.buffer_done(&b) do return
+		eats_log(n) // the round's that ends, on its own map, before they are let go of
 		n.round = m.round
 		n.map_name = m.map_name
 		n.hostname = m.hostname
 		n.limit = i32(m.limit)
 		n.grenades = i32(m.grenades)
 		n.guns_off = m.guns_off
-		n.rope = m.rope
+		n.time_left = i32(min(m.time_left, u32(max(i32))))
 		n.texts = {} // the new world has none of the old's
 		network.client_stream_reset(&n.stream, m.round)
 		// the world is made of the map here, or of the server's once it has come, and its
@@ -471,6 +479,22 @@ line_quiet :: proc(n: ^Line, slot: sim.Soldier_Id) -> bool {
 }
 
 Stream_Stats :: network.Client_Stream_Stats
+Eat_Stats :: network.Eat_Stats
+eats_total :: network.eats_total
+
+// The round's eats, to the log, if I hit anyone in it: my hits on my screen the server
+// never awarded, and why (network.eats_said), to measure the line by.
+@(private = "file")
+eats_log :: proc(n: ^Line) {
+	s := n.stream.eats.stats
+	if s.hits == 0 && s.unseen == 0 do return
+	log.infof("eats this round on %s: %s", utils.short_string_text(&n.map_name), network.eats_said(s))
+}
+
+// My hits on my screen this round, and the eats among them (eats_log).
+line_eats :: proc(n: ^Line) -> network.Eat_Stats {
+	return n.stream.eats.stats
+}
 
 // What the stream has seen of the line, counted.
 line_stats :: proc(n: ^Line) -> Stream_Stats {

@@ -13,7 +13,7 @@ import "../ui"
 // following the list being picked from before the pick is made.
 
 @(rodata)
-STYLE_NAMES := [?]string{"Male", "Female", "Waifu", "Rat", "Furry"}
+STYLE_NAMES := [?]string{"Male", "Female", "Waifu", "Rat", "Furry", "Kang"}
 @(rodata)
 HAIR_NAMES := [?]string{"Army", "Dreadlocks", "Punk", "Mr. T", "Normal", "Fringe", "Bob", "Mullet", "Wolfcut", "Baldcut", "Afro", "Emo"}
 @(rodata)
@@ -24,15 +24,15 @@ EYEWEAR_NAMES := [?]string{"None", "Sunglasses"}
 CHAIN_NAMES := [?]string{"None", "Dog tags", "Gold chain"}
 @(rodata)
 SECONDARY_NAMES := [?]string{"USSOCOM", "Combat Knife", "Chainsaw", "LAW"}
-@(rodata)
-GEAR_NAMES := [?]string{"Jets", "Rope"}
 
 // The rat and the furry wear only dreadlocks, punk, Mr. T, mullet and wolfcut, and no
-// headgear.
+// headgear; the kang wears only army.
 @(rodata)
 FURRED_HAIR_LOCKED := [?]bool{false, false, false, false, true, true, true, false, false, true, true, true}
 @(rodata)
 FURRED_HEAD_LOCKED := [?]bool{false, true, true, true, true}
+@(rodata)
+KANG_HAIR_LOCKED := [?]bool{false, true, true, true, true, true, true, true, true, true, true, true}
 
 page_player :: proc(menu: ^Menu) {
 	k := &menu.kit
@@ -49,7 +49,38 @@ page_player :: proc(menu: ^Menu) {
 	look := look_of(player)
 	look.gostek = ui.enum_select(k, "Style", &player.gostek, STYLE_NAMES[:])
 	furred := look.gostek == .Rat || look.gostek == .Furry
-	look.hair_style = ui.enum_select(k, "Hair", &player.hair_style, HAIR_NAMES[:], FURRED_HAIR_LOCKED[:] if furred else nil)
+	if !menu.previewed { // load native art and custom hair names before building the selector
+		draw.preview_load(&menu.preview, menu.mod)
+		menu.previewed = true
+	}
+	hair_names := make([dynamic]string, context.temp_allocator)
+	append(&hair_names, ..HAIR_NAMES[:])
+	for entry in menu.preview.gostek.poa.custom do append(&hair_names, entry.name)
+	// the built-in hair each style wears, as before; the custom hair every style but the
+	// kang's, which wears only army
+	hair_locked := make([]bool, len(hair_names), context.temp_allocator)
+	if look.gostek == .Kang do copy(hair_locked, KANG_HAIR_LOCKED[:])
+	else if furred do copy(hair_locked, FURRED_HAIR_LOCKED[:])
+	if look.gostek == .Kang do for &locked in hair_locked[len(HAIR_NAMES):] do locked = true
+	current_hair := int(player.hair_style)
+	if player.hair_custom > 0 && int(player.hair_custom) <= len(menu.preview.gostek.poa.custom) {
+		current_hair = len(HAIR_NAMES) + int(player.hair_custom) - 1
+	}
+	preview_hair := current_hair
+	if picked := ui.select_box(k, "Hair", hair_names[:], hair_locked, current_hair, &preview_hair); picked >= 0 {
+		if picked < len(HAIR_NAMES) {
+			player.hair_style = res.Hair_Style(picked)
+			player.hair_custom = 0
+		} else {
+			player.hair_custom = u8(picked - len(HAIR_NAMES) + 1)
+		}
+	}
+	if preview_hair < len(HAIR_NAMES) {
+		look.hair_style = res.Hair_Style(preview_hair)
+		look.hair_custom = 0
+	} else {
+		look.hair_custom = u8(preview_hair - len(HAIR_NAMES) + 1)
+	}
 	look.head_style = ui.enum_select(k, "Headgear", &player.head_style, HEAD_NAMES[:], FURRED_HEAD_LOCKED[:] if furred else nil)
 	look.eyewear = ui.enum_select(k, "Eyewear", &player.eyewear, EYEWEAR_NAMES[:])
 	look.chain_style = ui.enum_select(k, "Chain", &player.chain_style, CHAIN_NAMES[:])
@@ -62,7 +93,6 @@ page_player :: proc(menu: ^Menu) {
 	ui.color_row(k, "Grenades", &menu.config.graphics.grenade_color)
 	ui.section(k, "LOADOUT")
 	secondary := weapon_select(k, "Secondary", &player.secondary_weapon, .USSOCOM, SECONDARY_NAMES[:])
-	ui.enum_select(k, "Boots", &player.gear, GEAR_NAMES[:])
 	ui.gap(k, 4)
 	if note := ui.row(k, 22, false); note.shown {
 		ui.text_mid(k, ui.BODY, "In a game you wear your team's shirt.", note.x + 12, note.y + 11, ui.FAINT)
@@ -85,10 +115,6 @@ page_player :: proc(menu: ^Menu) {
 		grenade_color = menu.config.graphics.grenade_color,
 	}
 	at := rl.Vector2{px + pw / 2 - 2 * scale, floor_y}
-	if !menu.previewed { // every style's art: loaded as the page is first shown, not with the menu
-		draw.preview_load(&menu.preview, menu.mod)
-		menu.previewed = true
-	}
 	draw.draw_preview(&menu.preview, dress, at * u.scale, scale * u.scale)
 	rlgl.DisableBackfaceCulling() // the menu's shapes again
 }
@@ -117,6 +143,7 @@ look_of :: proc(player: ^res.Player_Settings) -> sim.Look {
 		hair        = player.hair,
 		jet         = player.jet,
 		hair_style  = player.hair_style,
+		hair_custom = player.hair_custom,
 		head_style  = player.head_style,
 		chain_style = player.chain_style,
 		eyewear     = player.eyewear,

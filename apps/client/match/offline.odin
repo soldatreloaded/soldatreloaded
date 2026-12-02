@@ -49,15 +49,30 @@ offline_command :: proc(match: ^Match, text: string) {
 		round_start(match)
 	case "nextmap":
 		next_round(match)
+	case "reloadwm": // the weapons mod read again from weapons.ini (the server's /reloadwm)
+		offline_reload_weapons(match)
 	case "votemap", "votekick", "yes", "no":
 		hud.console_say(feed, hud.GAME_COLOR, "There are no votes offline.")
 	case "help":
 		hud.console_say(feed, hud.GAME_COLOR, "/team <1 alpha, 2 bravo>  /kill  /brutalkill  /dummies <how many, 0 to 6>")
-		hud.console_say(feed, hud.GAME_COLOR, "/map <name>  /restart  /nextmap  /addbot [name] (/addbot1 alpha, /addbot2 bravo)  /kick <bot>")
+		hud.console_say(feed, hud.GAME_COLOR, "/map <name>  /restart  /nextmap  /addbot [name] (/addbot1 alpha, /addbot2 bravo)  /kick <bot>  /reloadwm")
 		hud.console_say(feed, hud.GAME_COLOR, "Emotes: /tabac /smoke /takeoff /victory /breakdown /dab /yeah /piss /mercy /pwn")
 	case:
 		if !sim.soldier_taunt(me, word) do hud.console_say(feed, hud.GAME_COLOR, "Unknown command: /%s", word)
 	}
+}
+
+WEAPONS_INI :: "weapons.ini" // a weapons mod for offline play, read over the defaults if it is there, as the server reads its own
+
+// weapons.ini read again over the defaults and put to the game at once, as the server's
+// /reloadwm does: the game plays by them from now, this round and the next.
+@(private = "file")
+offline_reload_weapons :: proc(match: ^Match) {
+	weapons := res.GATHER_WEAPONS
+	_, modded := res.weapons_ini_read(WEAPONS_INI, &weapons)
+	match.game.settings.weapons = weapons
+	match.game.resources.weapons = sim.weapons_make(weapons)
+	hud.console_say(&match.hud.feed, hud.GAME_COLOR, "Weapons reloaded from %s", WEAPONS_INI if modded else "the defaults")
 }
 
 // How the game is played: the servers' weapons, and Offline Play's limits, over the game's
@@ -66,6 +81,7 @@ offline_command :: proc(match: ^Match, text: string) {
 settings_from :: proc(offline: res.Offline_Settings) -> sim.Game_Settings {
 	s := sim.DEFAULT_GAME_SETTINGS
 	s.weapons = res.GATHER_WEAPONS // the weapons a server plays by with no weapons.ini of its own, so offline plays as online
+	res.weapons_ini_read(WEAPONS_INI, &s.weapons) // a weapons mod over them if the file is there, as the server reads its own; else the defaults stand
 	if offline.time_limit > 0 do s.time_limit = offline.time_limit * 60 * sim.TICK_RATE
 	if offline.capture_limit > 0 do s.capture_limit = offline.capture_limit
 	s.respawn_time = clamp(offline.respawn_time, 1, 30) * sim.TICK_RATE
@@ -74,7 +90,6 @@ settings_from :: proc(offline: res.Offline_Settings) -> sim.Game_Settings {
 	s.respawn_min_wave = s.respawn_time
 	s.respawn_max_wave = s.respawn_time + wave
 	s.max_grenades = clamp(offline.max_grenades, 0, 5)
-	s.rope = offline.rope
 	return s
 }
 
@@ -91,7 +106,7 @@ offline_step :: proc(match: ^Match, config: ^res.Client_Config) -> sim.Command {
 		sim.world_ask_kill(&game.world, match.me, brutal)
 		match.suicide = nil
 	}
-	game.world.soldiers[match.me].player.typing = prompt_up(match)
+	game.world.soldiers[match.me].player.typing = typing_shown(match)
 	names := soldier_names(match)
 	ai.bots_commands(&match.bots, game, &names, &commands)
 	dummies_commands(match, &commands)
@@ -138,9 +153,11 @@ round_start :: proc(match: ^Match) -> bool {
 
 	soldier := &game.world.soldiers[me]
 	soldier.player.look = look_of(config)
-	my_team := kept if kept == .Alpha || kept == .Bravo else .Alpha
 	match.loadout.primary = .Punch // the secondary the last picked, the config's at the start
-	spawn(game, me, my_team, match.loadout)
+	// on my team; until I've picked one, watching, the team menu up (limbo_tick) as a
+	// server's spectator just joined is asked
+	if kept == .Alpha || kept == .Bravo do spawn(game, me, kept, match.loadout)
+	else do sim.soldier_place(game, me, .Spectator, remote = false)
 	// the bots on their teams, each kept as it was (the config's, /addbot's); the slots
 	// with none let go
 	for id in 1 ..< sim.MAX_PLAYERS {
@@ -178,6 +195,7 @@ look_of :: proc(config: ^res.Client_Config) -> sim.Look {
 		hair        = player.hair,
 		jet         = player.jet,
 		hair_style  = player.hair_style,
+		hair_custom = player.hair_custom,
 		head_style  = player.head_style,
 		chain_style = player.chain_style,
 		eyewear     = player.eyewear,
@@ -194,7 +212,6 @@ spawn :: proc(game: ^sim.Game, id: sim.Soldier_Id, team: res.Team, loadout: sim.
 		team      = team,
 		primary   = loadout.primary,
 		secondary = loadout.secondary,
-		gear      = loadout.gear,
 		pos       = sim.spawn_point(game.world.polymap, team, &game.world.rng),
 	}
 	sim.rule(&game.world, &game.resources, respawn, &game.output)
@@ -231,7 +248,7 @@ bots_seat :: proc(match: ^Match, counts: res.Bot_Settings) {
 bot_spawn :: proc(match: ^Match, slot: sim.Soldier_Id, team: res.Team) {
 	profile := &match.bots.brains[slot].profile
 	match.game.world.soldiers[slot].player = {look = ai.profile_look(profile), bot = true}
-	spawn(match.game, slot, team, {profile.favourite, profile.secondary, .Jets})
+	spawn(match.game, slot, team, {profile.favourite, profile.secondary})
 }
 
 // /addbot [name], /addbot1 [name] on alpha, /addbot2 [name] on bravo: a bot by that
