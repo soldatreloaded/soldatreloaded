@@ -20,7 +20,7 @@ import "../../core/utils"
 tables :: proc(t: ^testing.T) {
 	testing.expect(t, len(net.SOLDIER_OWNED_FIELDS) >= 30, "the owned half has its fields")
 	testing.expect(t, len(net.SOLDIER_SERVED_FIELDS) > 25, "the served half has its fields")
-	testing.expect_value(t, len(net.SOLDIER_LOADOUT_FIELDS), 2) // the primary and the secondary
+	testing.expect_value(t, len(net.SOLDIER_LOADOUT_FIELDS), 3) // the primary, the secondary and the gear
 	testing.expect(t, len(net.THING_FIELDS) > 20, "a thing has its fields")
 	testing.expect_value(t, len(net.LOOK_FIELDS), 11) // built-in look plus the native POA hair library selection
 	for f in net.SOLDIER_OWNED_FIELDS {
@@ -349,7 +349,7 @@ streams :: proc(t: ^testing.T) {
 		free(server)
 		free(client)
 	}
-	server.world.soldiers[0].loadout = {.Desert_Eagles, .Knife} // a gun to fire: none picked is the fists
+	server.world.soldiers[0].loadout = {.Desert_Eagles, .Knife, .Jets} // a gun to fire: none picked is the fists
 	game.soldier_place(server, 0, .Alpha, remote = true)
 	game.soldier_place(server, 1, .Bravo, remote = false)
 	run(server, 120, {.Right, .Jet}) // past the spawn protection
@@ -553,7 +553,7 @@ words_before_far_soldiers :: proc(t: ^testing.T) {
 paused_pick_arms :: proc(t: ^testing.T) {
 	server := make_game(true)
 	defer {game.game_destroy(server); free(server)}
-	server.world.soldiers[0].loadout = {.Punch, .Knife} // no primary picked
+	server.world.soldiers[0].loadout = {.Punch, .Knife, .Jets} // no primary picked
 	game.soldier_place(server, 0, .Alpha, remote = true)
 	game.round_pause(&server.round, true)
 	run(server, 1, {})
@@ -569,14 +569,14 @@ paused_pick_arms :: proc(t: ^testing.T) {
 	defer net.client_stream_destroy(&client_stream)
 	net.client_stream_reset(&client_stream, 1)
 	mine := soldier^ // my soldier as my client has it: the menu's pick its loadout
-	mine.loadout = {.AK74, .Knife}
+	mine.loadout = {.AK74, .Knife, .Jets}
 	buf: [net.MTU]u8
 	state := net.client_stream_state(&client_stream, &mine, buf[:])
 	testing.expect(t, net.server_stream_receive(&stream, server, 0, state, &words), "the server reads it")
 	testing.expect_value(t, soldier.arsenal.primary.weapon, res.Weapon.AK74)
 	testing.expect_value(t, soldier.arsenal.secondary.weapon, res.Weapon.Knife)
 
-	mine.loadout = {.Minigun, .Knife} // armed, a pick while paused waits for the next life
+	mine.loadout = {.Minigun, .Knife, .Jets} // armed, a pick while paused waits for the next life
 	state = net.client_stream_state(&client_stream, &mine, buf[:])
 	testing.expect(t, net.server_stream_receive(&stream, server, 0, state, &words), "the server reads it")
 	testing.expect_value(t, soldier.arsenal.primary.weapon, res.Weapon.AK74)

@@ -16,7 +16,7 @@ weapons_menu_while_paused :: proc(t: ^testing.T) {
 	testing.expect(t, game.game_init(g, game.DEFAULT_GAME_SETTINGS, authority = true))
 	defer game.game_destroy(g)
 	testing.expect(t, game.game_start_round(g, "ctf_Ash", seed = 1))
-	g.world.soldiers[0].loadout = {.Punch, .Knife}
+	g.world.soldiers[0].loadout = {.Punch, .Knife, .Jets}
 	game.soldier_place(g, 0, .Alpha, remote = false)
 	config := res.DEFAULT_CLIENT_CONFIG
 	m := new(match.Match)
@@ -45,7 +45,7 @@ weapons_menu_on_team_change :: proc(t: ^testing.T) {
 	testing.expect(t, game.game_init(g, game.DEFAULT_GAME_SETTINGS, authority = true))
 	defer game.game_destroy(g)
 	testing.expect(t, game.game_start_round(g, "ctf_Ash", seed = 1))
-	g.world.soldiers[0].loadout = {.Punch, .Knife}
+	g.world.soldiers[0].loadout = {.Punch, .Knife, .Jets}
 	game.soldier_place(g, 0, .Spectator, remote = false)
 	config := res.DEFAULT_CLIENT_CONFIG
 	m := new(match.Match)

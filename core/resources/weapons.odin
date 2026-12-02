@@ -35,12 +35,20 @@ Weapon :: enum {
 	Knife,
 	Chainsaw,
 	LAW,
+	Shuriken,
 	Frag_Grenade,
 	Thrown_Knife,
 }
 
 // Weapons, as a set: the guns a server turns off.
 Weapon_Set :: bit_set[Weapon; u32]
+
+// The gear a soldier wears instead of the jets, chosen in the weapons menu and played
+// with the same button.
+Gear :: enum u8 {
+	Jets,
+	Rope,
+}
 
 // A weapon's numbers, in the units of Soldat's weapons.ini: times in ticks, sixty a second.
 Weapon_Stats :: struct {
@@ -83,6 +91,7 @@ WEAPON_INI_SECTIONS := [Weapon]string {
 	.Knife         = "Combat Knife",
 	.Chainsaw      = "Chainsaw",
 	.LAW           = "M72 LAW",
+	.Shuriken      = "Shuriken",
 	.Frag_Grenade  = "Grenade",
 	.Thrown_Knife  = "",
 }
@@ -131,6 +140,7 @@ GATHER_WEAPONS :: Weapon_Table {
 	.Knife         = {2310,   6,   1,   3,     6,     0,      0,   0,      0,     0.12,    0,      1.15,  1,     0.98},
 	.Chainsaw      = {50,     2,   200, 110,   8,     0,      0,   0,      0,     0.0028,  0,      1.15,  1,     0.9},
 	.LAW           = {2150,   6,   1,   260,   23,    11,     0,   0,      0,     0.028,   0.5,    1.15,  1,     0.9},
+	.Shuriken      = {6.0,    6,   2,   120,   13.33, 0,      0,   0,      0,     0.01,    0,      1,     1,     1},
 	.Frag_Grenade  = {1505,   80,  1,   20,    5,     0,      0,   0,      0,     0,       1,      0.63,  0.63,  1},
 	.Thrown_Knife  = {},
 }

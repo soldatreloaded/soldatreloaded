@@ -20,7 +20,7 @@ discord_shows_the_game :: proc(t: ^testing.T) {
 	testing.expect(t, game.game_init(g, game.DEFAULT_GAME_SETTINGS, authority = true))
 	defer game.game_destroy(g)
 	testing.expect(t, game.game_start_round(g, "ctf_Ash", seed = 1))
-	g.world.soldiers[0].loadout = {.AK74, .Knife}
+	g.world.soldiers[0].loadout = {.AK74, .Knife, .Jets}
 	game.soldier_place(g, 0, .Alpha, remote = false)
 	game.soldier_place(g, 1, .Bravo, remote = false)
 	game.soldier_place(g, 2, .Spectator, remote = false)

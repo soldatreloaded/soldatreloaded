@@ -10,7 +10,8 @@ import "../utils"
 // colliders, spawn points, the bots' waypoints, and the scenery the client draws; and
 // the questions the game asks of it: which polygons are near a point, whether a line
 // is blocked, whether a point is inside the solid. Ported from OpenSoldat's MapFile.pas
-// and PolyMap.pas.
+// and PolyMap.pas; the polygons' normals and the sectors that hold them are rebuilt from
+// the vertices, as Soldank++ does, rather than trusted from the file.
 
 MAX_POLYGONS :: 5000
 MAX_SECTORS :: 25 // a map's sectors reach this many either side of the centre
@@ -291,6 +292,14 @@ map_parse :: proc(data: []byte, allocator := context.allocator) -> (m: Poly_Map,
 	read_colliders(&r, &m) or_return
 	read_spawnpoints(&r, &m) or_return
 	read_waypoints(&r, &m) or_return
+
+	// The file's normals and sector lists are the map editor's, and can be stale: a
+	// polygon that crosses a sector without a vertex in it may be missing from that
+	// sector's list, and a normal can disagree with its own edge. Rebuild both from the
+	// polygons, as Soldank++ does at runtime (`MapSectors.cpp`,
+	// `SetPolygonVerticesAndPerpendiculars`/`GenerateSectors`), so the collision sees
+	// every polygon a point is in and pushes along the edge's true normal.
+	map_normalize_geometry(&m)
 	return m, nil
 }
 
@@ -503,6 +512,137 @@ read_waypoints :: proc(r: ^utils.Reader, m: ^Poly_Map) -> Map_Error {
 		}
 	}
 	return nil
+}
+
+// ---------------------------------------------------------------------------------
+// The map's own geometry: the polygons' edges and the sectors that hold them, rebuilt
+// from the polygons rather than trusted from the file.
+
+@(private = "file")
+map_normalize_geometry :: proc(m: ^Poly_Map) {
+	context.allocator = m.allocator
+	for &polygon in m.polygons {
+		polygon_make_clockwise(&polygon)
+		polygon_recompute_normals(&polygon)
+	}
+	map_rebuild_sectors(m)
+}
+
+// The vertices clockwise, as Soldank++'s `AreVerticesClockwise`: the sign of the sum
+// below is the winding. The vertices' colour and texture coordinates move with them.
+@(private = "file")
+polygon_make_clockwise :: proc(polygon: ^Polygon) {
+	sum: f32
+	for i in 0 ..< 3 {
+		j := (i + 1) % 3
+		sum += (polygon.vertices[j].x - polygon.vertices[i].x) * (polygon.vertices[j].y + polygon.vertices[i].y)
+	}
+	if sum < 0 do return // already clockwise
+
+	vertex := polygon.vertices[1]
+	polygon.vertices[1] = polygon.vertices[2]
+	polygon.vertices[2] = vertex
+	color := polygon.colors[1]
+	polygon.colors[1] = polygon.colors[2]
+	polygon.colors[2] = color
+	uv := polygon.uvs[1]
+	polygon.uvs[1] = polygon.uvs[2]
+	polygon.uvs[2] = uv
+}
+
+// The three edge normals from the vertices, as Soldank++'s
+// `SetPolygonVerticesAndPerpendiculars`: edge i -> i+1's normal points in, unit length.
+// A degenerate edge gets a zero normal, so it can never push.
+@(private = "file")
+polygon_recompute_normals :: proc(polygon: ^Polygon) {
+	for i in 0 ..< 3 {
+		j := (i + 1) % 3
+		dx := polygon.vertices[j].x - polygon.vertices[i].x
+		dy := polygon.vertices[i].y - polygon.vertices[j].y
+		length := utils.length(utils.Vec2{dx, dy})
+		if abs(dx) < 0.00001 && abs(dy) < 0.00001 do length = 1
+		polygon.normals[i] = {dy / length, dx / length}
+	}
+}
+
+// The sectors from the polygons: each sector holds every polygon whose triangle meets
+// it, by the sector's own cell (a sector is centred on its coordinate, half a division
+// either way). The cell is grown by a unit so an edge on its border is in both.
+@(private = "file")
+map_rebuild_sectors :: proc(m: ^Poly_Map) {
+	n := int(m.sector_reach)
+	side := 2 * n + 1
+	size := f32(m.sector_size)
+
+	// Each polygon's box, so a sector only tests the polygons that could possibly meet
+	// it: most sectors are empty, and this runs at a map's load.
+	Bounds :: struct { min_x, min_y, max_x, max_y: f32 }
+	bounds := make([]Bounds, len(m.polygons))
+	defer delete(bounds)
+	for &polygon, i in m.polygons {
+		a, b, c := polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]
+		bounds[i] = {
+			min_x = min(min(a.x, b.x), c.x),
+			min_y = min(min(a.y, b.y), c.y),
+			max_x = max(max(a.x, b.x), c.x),
+			max_y = max(max(a.y, b.y), c.y),
+		}
+	}
+
+	for s in 0 ..< len(m.sectors) {
+		delete(m.sectors[s])
+		list := make([dynamic]u16)
+
+		x := s / side - n
+		y := s % side - n
+		left := (f32(x) - 0.5) * size - 1
+		top := (f32(y) - 0.5) * size - 1
+		right := (f32(x) + 0.5) * size + 1
+		bottom := (f32(y) + 0.5) * size + 1
+
+		for &polygon, i in m.polygons {
+			if polygon.type == .Doesnt do continue
+			box := bounds[i]
+			if box.max_x < left || box.min_x > right || box.max_y < top || box.min_y > bottom do continue
+			if polygon_in_sector(&polygon, left, top, right, bottom) do append(&list, u16(i))
+		}
+		m.sectors[s] = list[:]
+	}
+}
+
+// Whether `polygon` meets the sector rectangle: a vertex in it, a corner of it in the
+// polygon, or an edge crossing one of its sides.
+@(private = "file")
+polygon_in_sector :: proc(polygon: ^Polygon, left, top, right, bottom: f32) -> bool {
+	for vertex in polygon.vertices {
+		if vertex.x >= left && vertex.x <= right && vertex.y >= top && vertex.y <= bottom do return true
+	}
+
+	corners := [4]utils.Vec2{{left, top}, {right, top}, {right, bottom}, {left, bottom}}
+	for corner in corners {
+		if point_in_polygon(corner, polygon) do return true
+	}
+
+	for i in 0 ..< 3 {
+		a := polygon.vertices[i]
+		b := polygon.vertices[(i + 1) % 3]
+		for k in 0 ..< 4 {
+			if segments_intersect(a, b, corners[k], corners[(k + 1) % 4]) do return true
+		}
+	}
+	return false
+}
+
+// Whether the segments a-b and c-d cross, as Soldank++'s `SegmentsIntersect`.
+@(private = "file")
+segments_intersect :: proc(a, b, c, d: utils.Vec2) -> bool {
+	ab_x, ab_y := b.x - a.x, b.y - a.y
+	cd_x, cd_y := d.x - c.x, d.y - c.y
+	denominator := -cd_x * ab_y + ab_x * cd_y
+	if abs(denominator) < 0.000001 do return false
+	s := (-ab_y * (a.x - c.x) + ab_x * (a.y - c.y)) / denominator
+	t := (cd_x * (a.y - c.y) - cd_y * (a.x - c.x)) / denominator
+	return s >= 0 && s <= 1 && t >= 0 && t <= 1
 }
 
 // ---------------------------------------------------------------------------------

@@ -757,6 +757,94 @@ no_grenades :: proc(t: ^testing.T) {
 	testing.expect(t, grenade_kits(other) > 0, "ctf_Ash has its grenade kits")
 }
 
+// sv_healthcooldown, the server config's: seconds before a second medikit, 0 for none.
+@(test)
+medikit_cooldown_set :: proc(t: ^testing.T) {
+	testing.expect(t, net.net_init())
+	defer net.net_shutdown()
+
+	sv := new(server.Server)
+	defer free(sv)
+	config := res.DEFAULT_SERVER_CONFIG
+	config.server.port = PORT
+	config.server.medikit_cooldown = 5
+	if !testing.expect(t, server.server_init(sv, {config = &config, data_dir = game.DATA_DIR, first_map = "ctf_Ash"})) do return
+	defer server.server_destroy(sv)
+	testing.expect_value(t, sv.game.settings.medikit_cooldown, 5) // seconds
+	testing.expect_value(t, sv.game.world.rules.medikit_cooldown, 5 * game.TICK_RATE) // ticks
+
+	// 0 disables it
+	off := new(server.Server)
+	defer free(off)
+	off_config := res.DEFAULT_SERVER_CONFIG
+	off_config.server.port = PORT + 1
+	off_config.server.medikit_cooldown = 0
+	if !testing.expect(t, server.server_init(off, {config = &off_config, data_dir = game.DATA_DIR, first_map = "ctf_Ash"})) do return
+	defer server.server_destroy(off)
+	testing.expect_value(t, off.game.settings.medikit_cooldown, 0)
+	testing.expect_value(t, off.game.world.rules.medikit_cooldown, 0)
+}
+
+// The map's geometry as the runtime rebuilds it, from the polygons rather than from the
+// file's normals and sector lists: every polygon clockwise with unit edge normals, and
+// every sector holding each polygon that meets it. Every shipped map is checked.
+@(test)
+map_geometry_normalized :: proc(t: ^testing.T) {
+	maps := utils.list_files("data/maps", ".pms")
+	defer {
+		for name in maps do delete(name)
+		delete(maps)
+	}
+	testing.expect(t, len(maps) > 0, "the maps are there")
+
+	for name in maps {
+		poly_map, loaded := res.map_load("data", name)
+		if !testing.expectf(t, loaded, "%s loads", name) do continue
+
+		for &polygon, i in poly_map.polygons {
+			a, b, c := polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]
+			area := (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+			if abs(area) < 0.001 do continue // a degenerate triangle has no winding or normal
+
+			sum := f32(0)
+			for k in 0 ..< 3 {
+				j := (k + 1) % 3
+				sum += (polygon.vertices[j].x - polygon.vertices[k].x) * (polygon.vertices[j].y + polygon.vertices[k].y)
+			}
+			testing.expectf(t, sum < 0, "%s polygon %d is clockwise", name, i)
+
+			for k in 0 ..< 3 {
+				j := (k + 1) % 3
+				edge := polygon.vertices[j] - polygon.vertices[k]
+				normal := polygon.normals[k]
+				testing.expectf(t, abs(edge.x * normal.x + edge.y * normal.y) < 0.01, "%s polygon %d edge %d's normal is square to it", name, i, k)
+				testing.expectf(t, abs(utils.length(normal) - 1) < 0.01, "%s polygon %d edge %d's normal is unit", name, i, k)
+			}
+			centroid := (a + b + c) * f32(1.0 / 3.0)
+			testing.expectf(t, res.point_in_polygon_edges(centroid, &polygon), "%s polygon %d's normals point into it", name, i)
+
+			// The polygon's own sector holds it: the point in the middle of it is in the
+			// polygon, so the sector there must list the polygon. A `Doesnt` polygon is
+			// not in any sector.
+			if polygon.type == .Doesnt do continue
+			n := int(poly_map.sector_reach)
+			x := utils.round_half_even(centroid.x / f32(poly_map.sector_size))
+			y := utils.round_half_even(centroid.y / f32(poly_map.sector_size))
+			if x <= -n || x >= n || y <= -n || y >= n do continue
+			found := false
+			for index in res.polygons_near(&poly_map, centroid) {
+				if int(index) == i {
+					found = true
+					break
+				}
+			}
+			testing.expectf(t, found, "%s polygon %d is in its centroid's sector", name, i)
+		}
+
+		res.map_destroy(&poly_map)
+	}
+}
+
 // A server of no waits, neither a minimum nor waves: a soldier killed is placed again at
 // once.
 @(test)
@@ -796,17 +884,17 @@ respawn_at_once :: proc(t: ^testing.T) {
 // on, the knife first among the secondaries; with none on, the fists.
 @(test)
 loadouts_allowed :: proc(t: ^testing.T) {
-	testing.expect_value(t, game.loadout_allowed({.AK74, .LAW}), game.Loadout{.AK74, .LAW})
-	testing.expect_value(t, game.loadout_allowed({.AK74, .LAW}, {.AK74, .LAW}), game.Loadout{.Desert_Eagles, .Knife})
-	testing.expect_value(t, game.loadout_allowed({.Desert_Eagles, .Knife}, {.Desert_Eagles, .Knife}), game.Loadout{.MP5, .USSOCOM})
-	testing.expect_value(t, game.loadout_allowed({.Punch, .Chainsaw}, {.Chainsaw}), game.Loadout{.Punch, .Knife})
+	testing.expect_value(t, game.loadout_allowed({.AK74, .LAW, .Jets}), game.Loadout{.AK74, .LAW, .Jets})
+	testing.expect_value(t, game.loadout_allowed({.AK74, .LAW, .Jets}, {.AK74, .LAW}), game.Loadout{.Desert_Eagles, .Knife, .Jets})
+	testing.expect_value(t, game.loadout_allowed({.Desert_Eagles, .Knife, .Jets}, {.Desert_Eagles, .Knife}), game.Loadout{.MP5, .USSOCOM, .Jets})
+	testing.expect_value(t, game.loadout_allowed({.Punch, .Chainsaw, .Jets}, {.Chainsaw}), game.Loadout{.Punch, .Knife, .Jets})
 	primaries := res.Weapon_Set{.Desert_Eagles, .MP5, .AK74, .Steyr_AUG, .Spas12, .Ruger77, .M79, .Barrett, .Minimi, .Minigun}
-	every := primaries + {.USSOCOM, .Knife, .Chainsaw, .LAW}
-	testing.expect_value(t, game.loadout_allowed({.Minigun, .Knife}, primaries), game.Loadout{.Punch, .Knife})
-	testing.expect_value(t, game.loadout_allowed({.Minigun, .Knife}, every), game.Loadout{.Punch, .Punch})
+	every := primaries + {.USSOCOM, .Knife, .Chainsaw, .LAW, .Shuriken}
+	testing.expect_value(t, game.loadout_allowed({.Minigun, .Knife, .Jets}, primaries), game.Loadout{.Punch, .Knife, .Jets})
+	testing.expect_value(t, game.loadout_allowed({.Minigun, .Knife, .Jets}, every), game.Loadout{.Punch, .Punch, .Jets})
 	testing.expect_value(t, res.guns_off(res.ALL_GUNS), res.Weapon_Set{})
 	none: res.Gun_Settings
-	testing.expect_value(t, res.guns_off(none), every)
+	testing.expect_value(t, res.guns_off(none), primaries + {.USSOCOM, .Knife, .Chainsaw, .LAW})
 }
 
 // A server of no guns: its Map says which are off, and a bot (whose profile has a
@@ -820,6 +908,7 @@ no_guns :: proc(t: ^testing.T) {
 	config := res.DEFAULT_SERVER_CONFIG
 	config.server.port = PORT
 	config.guns = {}
+	config.server.shuriken = false
 	if !testing.expect(t, server.server_init(sv, {config = &config, data_dir = game.DATA_DIR, first_map = "ctf_Ash"})) do return
 	defer server.server_destroy(sv)
 
@@ -829,7 +918,7 @@ no_guns :: proc(t: ^testing.T) {
 	defer client_close(c)
 	mapped := pump_until(sv, {c}, proc(cs: []^Test_Client) -> bool { return cs[0].mapped })
 	if !testing.expect(t, mapped, "the client is told the map") do return
-	testing.expect_value(t, c.map_msg.guns_off, res.guns_off({}))
+	testing.expect_value(t, c.map_msg.guns_off, res.guns_off({}) + {.Shuriken})
 
 	slot, added := server.server_add_bot(sv, .Alpha)
 	if !testing.expect(t, added, "a bot") do return
