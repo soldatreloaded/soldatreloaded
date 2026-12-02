@@ -280,10 +280,9 @@ soldier_update :: proc(world: ^World, resources: ^Resources, id: Soldier_Id, com
 	}
 }
 
-// Soldat's own body constants are 1.0 and 0.99; Soldank++'s gostek skeleton uses
-// 1.06 times the world's gravity and 0.9945 damping. These are the Soldank++ ones, to
-// try its heavier, more momentum-keeping movement; the wire version says so.
-SOLDIER_GRAVITY :: f32(1.06)
+// Gravity is original Soldat's, 1.0 times the world's; only the damping is
+// Soldank++'s gostek-skeleton value, 0.9945 instead of 0.99, to try it alone.
+SOLDIER_GRAVITY :: f32(1.0)
 SOLDIER_DAMPING :: f32(0.9945)
 
 // Euler on the body's one particle, before the controls.
