@@ -69,7 +69,7 @@ draw_menu_boxes :: proc(u: ^ui.Ui, art: ^Art, menus: ^Menus, data: ^Hud_Data) {
 	defer zoom_end(z)
 	under := menu_box(menus, .Weapons)
 	box(u, art, under)
-	box(u, art, {under.x, under.y + under.height, under.width, 98}) // the secondaries, room for the shuriken
+	box(u, art, {under.x, under.y + under.height, under.width, 120}) // the secondaries and the boots row, room for the shuriken
 	x := align(u, 55)
 	for weapon in res.Weapon.Desert_Eagles ..= res.Weapon.Shuriken {
 		icon := art.guns[weapon]
