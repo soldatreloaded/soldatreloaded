@@ -38,7 +38,7 @@ server: {
   // the shuriken secondary is available (sv_shuriken): false gives it to nobody and greys it out in the weapons menu
   shuriken: true
   // the rope gear replaces the jets for a soldier that chooses it in the weapons menu; off, every soldier's boots are jets
-  rope: true
+  rope: false
   // the percentage of players whose yes passes a vote
   vote_percent: 60
   // the folder of Lua scripts the server runs: every .lua in it, in name order (docs/scripting.md); a .lua.disabled is passed over; none ship with the server, and examples are at https://github.com/soldatreloaded/soldatreloaded-scripts; empty for none
@@ -88,7 +88,7 @@ network: {
 // whether, and how, the server lists itself for the game's server browser
 lobby: {
   // the server lists itself with the lobby
-  public: true 
+  public: false
   // the lobby it lists itself with
   url: "https://sr-lobby.fly.dev"
   // the IPv4 address the lobby lists; empty for the one the server reaches it from
