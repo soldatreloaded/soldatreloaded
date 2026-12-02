@@ -2,9 +2,10 @@
 
 `core/game` is a port of the C game's simulation (`apps/shared/game` in
 [soldatreloaded](../../bettersoldat), at commit `41fa1b6`). It must play **exactly** as
-the C game does: the same numbers, bit for bit, tick after tick. It does not keep the C
-game's structure: the logic is ported line by line, into the organization described in
-`core/game/world.odin`.
+the C game does: the same numbers, bit for bit, tick after tick, but for the map's
+geometry rebuilt from its polygons (the note below), where the C game uses the file's
+normals and sectors. It does not keep the C game's structure: the logic is ported line by
+line, into the organization described in `core/game/world.odin`.
 
 It plays capture the flag only, and has less than the C game: no deathmatch, no rope, no
 bonus kits (flamer, predator, berserker, vest, cluster), no flamer, bows or stationary
@@ -238,6 +239,16 @@ the flag count repair every two seconds, the global medikit cooldown (the port's
 soldier, a server config setting; `kit.odin`). The client frame orders the entities as the
 server's does, with the sparks between the bullets and the things; the port's client steps
 the same `world_step` without authority.
+
+**Map geometry, rebuilt from the polygons.** A `.pms`'s normals and sector lists are the
+map editor's, and can be stale: a polygon that crosses a sector without a vertex in it is
+missing from that sector's list, and a stored normal can disagree with its own edge. The
+port now rebuilds both at load, as Soldank++ does at runtime (`MapSectors.cpp`):
+vertices clockwise, each edge's normal unit and inward, and every sector holding each
+polygon that meets it. Bounciness stays the file's. A soldier's collision then sees every
+polygon it is in and pushes along an edge's true normal, which takes the polybug bounce out
+of normal polygons. It parts from the C game and `tests/compare`, which use the file's
+sectors and normals.
 
 **Where that leaves it.** Every difference found was one the C game had too, so the port
 stayed faithful to its oracle, and the four fixed were fixed in both. What remains differs
