@@ -215,8 +215,10 @@ sprites, and is set again from the player count when it runs out
 recounted every tick where OpenSoldat recounts at `SortPlayers`). A death waits its wave
 and the minimum (`Kill.respawn`, so a client's countdown is the server's).
 `respawn_time` (`sv_respawntime`) now sets only a medikit's timeout, which never runs out,
-as OpenSoldat's does in its team games. The waves
-are the server config's (`respawn_min_wave`, `respawn_max_wave`, in seconds).
+as OpenSoldat's does in its team games. The medikit cooldown is the server config's
+`medikit_cooldown` (`sv_healthcooldown`, in seconds; 0 for none), per soldier as
+`kit.odin` has it. The waves are the server config's (`respawn_min_wave`,
+`respawn_max_wave`, in seconds).
 `tests/compare`'s `kill_respawn` keeps the C game's flat count, so it parts at the
 respawn counter.
 
@@ -233,9 +235,9 @@ lag compensation is recorded after the step and read in the bullet pass, as
 
 **Not in the port, by design**, each sim-affecting where it applies: the bonus kits and their spawn roll (which also draws from the random stream), bullet time,
 the flag count repair every two seconds, the global medikit cooldown (the port's is per
-soldier, `kit.odin`). The client frame orders the entities as the server's does, with the
-sparks between the bullets and the things; the port's client steps the same `world_step`
-without authority.
+soldier, a server config setting; `kit.odin`). The client frame orders the entities as the
+server's does, with the sparks between the bullets and the things; the port's client steps
+the same `world_step` without authority.
 
 **Where that leaves it.** Every difference found was one the C game had too, so the port
 stayed faithful to its oracle, and the four fixed were fixed in both. What remains differs

@@ -757,6 +757,34 @@ no_grenades :: proc(t: ^testing.T) {
 	testing.expect(t, grenade_kits(other) > 0, "ctf_Ash has its grenade kits")
 }
 
+// sv_healthcooldown, the server config's: seconds before a second medikit, 0 for none.
+@(test)
+medikit_cooldown_set :: proc(t: ^testing.T) {
+	testing.expect(t, net.net_init())
+	defer net.net_shutdown()
+
+	sv := new(server.Server)
+	defer free(sv)
+	config := res.DEFAULT_SERVER_CONFIG
+	config.server.port = PORT
+	config.server.medikit_cooldown = 5
+	if !testing.expect(t, server.server_init(sv, {config = &config, data_dir = game.DATA_DIR, first_map = "ctf_Ash"})) do return
+	defer server.server_destroy(sv)
+	testing.expect_value(t, sv.game.settings.medikit_cooldown, 5) // seconds
+	testing.expect_value(t, sv.game.world.rules.medikit_cooldown, 5 * game.TICK_RATE) // ticks
+
+	// 0 disables it
+	off := new(server.Server)
+	defer free(off)
+	off_config := res.DEFAULT_SERVER_CONFIG
+	off_config.server.port = PORT + 1
+	off_config.server.medikit_cooldown = 0
+	if !testing.expect(t, server.server_init(off, {config = &off_config, data_dir = game.DATA_DIR, first_map = "ctf_Ash"})) do return
+	defer server.server_destroy(off)
+	testing.expect_value(t, off.game.settings.medikit_cooldown, 0)
+	testing.expect_value(t, off.game.world.rules.medikit_cooldown, 0)
+}
+
 // A server of no waits, neither a minimum nor waves: a soldier killed is placed again at
 // once.
 @(test)
