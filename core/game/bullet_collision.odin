@@ -390,6 +390,7 @@ map_collide :: proc(world: ^World, resources: ^Resources, id: Bullet_Id, at: uti
 				bullet.stuck = true
 				bullet.stuck_normal = -dir
 				bullet.velocity = {}
+				bullet.timeout = SHURIKEN_STUCK_TIME
 				wall_hit(id, bullet, pos, incoming, out)
 			}
 			return result
@@ -432,6 +433,7 @@ collider_collide :: proc(
 			bullet.stuck = true
 			bullet.stuck_normal = normal
 			bullet.velocity = {}
+			bullet.timeout = SHURIKEN_STUCK_TIME
 			emit(out, Collider_Hit{bullet = id, pos = p, velocity = incoming})
 		case .Frag_Grenade:
 			// not stopped by cover it was thrown from right next to
