@@ -870,27 +870,44 @@ shuriken_pick_up :: proc(world: ^World, resources: ^Resources, pickup: Shuriken_
 	if !bullet.active do return
 	bullet.active = false
 	soldier := &world.soldiers[pickup.soldier]
+	full := resources.weapons[.Shuriken].stats.ammo
+	// A shuriken is a secondary: top up the one in hand, else the one in the other hand,
+	// else take this one into the secondary hand (replacing what was there).
 	if soldier.arsenal.primary.weapon == .Shuriken {
-		full := resources.weapons[.Shuriken].stats.ammo
 		soldier.arsenal.primary.ammo = min(soldier.arsenal.primary.ammo + 1, full)
+	} else if soldier.arsenal.secondary.weapon == .Shuriken {
+		soldier.arsenal.secondary.ammo = min(soldier.arsenal.secondary.ammo + 1, full)
 	} else {
-		soldier.arsenal.primary = weapon_state(resources, .Shuriken)
-		soldier.arsenal.primary.ammo = 1
+		soldier.arsenal.secondary = weapon_state(resources, .Shuriken)
+		soldier.arsenal.secondary.ammo = 1
 	}
 }
 
-// The nearest living soldier within reach, empty-handed or topping up a shuriken in hand,
-// takes a stuck shuriken, on the server's word.
+// The nearest living soldier within reach takes a stuck shuriken, on the server's word.
+// It is a secondary, so a soldier carrying a rifle can take it too: it goes into the
+// secondary hand, or tops up the shuriken already there. Only a soldier whose shuriken
+// is full is passed over.
 judge_shuriken_pickup :: proc(world: ^World, resources: ^Resources, id: Bullet_Id, authority: ^Authority, out: ^Tick_Output) {
 	if authority == nil do return
 	bullet := &world.bullets[id]
+	full := resources.weapons[.Shuriken].stats.ammo
 	for &soldier, i in world.soldiers {
 		if !soldier.active || soldier.vitals.dead || soldier.team == .Spectator do continue
 		if utils.length(soldier.body.pos - bullet.pos) > SHURIKEN_PICKUP_RADIUS do continue
-		if soldier.arsenal.primary.weapon != .Punch && soldier.arsenal.primary.weapon != .Shuriken do continue
-		if soldier.arsenal.primary.weapon == .Shuriken && soldier.arsenal.primary.ammo >= resources.weapons[.Shuriken].stats.ammo do continue
-		rule(world, resources, Shuriken_Pickup{soldier = Soldier_Id(i), bullet = id}, out)
-		return
+		in_hand := soldier.arsenal.primary.weapon == .Shuriken
+		in_other := soldier.arsenal.secondary.weapon == .Shuriken
+		if in_hand && soldier.arsenal.primary.ammo < full {
+			rule(world, resources, Shuriken_Pickup{soldier = Soldier_Id(i), bullet = id}, out)
+			return
+		}
+		if in_other && soldier.arsenal.secondary.ammo < full {
+			rule(world, resources, Shuriken_Pickup{soldier = Soldier_Id(i), bullet = id}, out)
+			return
+		}
+		if !in_hand && !in_other {
+			rule(world, resources, Shuriken_Pickup{soldier = Soldier_Id(i), bullet = id}, out)
+			return
+		}
 	}
 }
 
