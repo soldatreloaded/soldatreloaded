@@ -553,7 +553,7 @@ words_before_far_soldiers :: proc(t: ^testing.T) {
 paused_pick_arms :: proc(t: ^testing.T) {
 	server := make_game(true)
 	defer {game.game_destroy(server); free(server)}
-	server.world.soldiers[0].loadout = {.Punch, .Knife} // no primary picked
+	server.world.soldiers[0].loadout = {.Punch, .Knife, .Jets} // no primary picked
 	game.soldier_place(server, 0, .Alpha, remote = true)
 	game.round_pause(&server.round, true)
 	run(server, 1, {})
@@ -569,14 +569,14 @@ paused_pick_arms :: proc(t: ^testing.T) {
 	defer net.client_stream_destroy(&client_stream)
 	net.client_stream_reset(&client_stream, 1)
 	mine := soldier^ // my soldier as my client has it: the menu's pick its loadout
-	mine.loadout = {.AK74, .Knife}
+	mine.loadout = {.AK74, .Knife, .Jets}
 	buf: [net.MTU]u8
 	state := net.client_stream_state(&client_stream, &mine, buf[:])
 	testing.expect(t, net.server_stream_receive(&stream, server, 0, state, &words), "the server reads it")
 	testing.expect_value(t, soldier.arsenal.primary.weapon, res.Weapon.AK74)
 	testing.expect_value(t, soldier.arsenal.secondary.weapon, res.Weapon.Knife)
 
-	mine.loadout = {.Minigun, .Knife} // armed, a pick while paused waits for the next life
+	mine.loadout = {.Minigun, .Knife, .Jets} // armed, a pick while paused waits for the next life
 	state = net.client_stream_state(&client_stream, &mine, buf[:])
 	testing.expect(t, net.server_stream_receive(&stream, server, 0, state, &words), "the server reads it")
 	testing.expect_value(t, soldier.arsenal.primary.weapon, res.Weapon.AK74)

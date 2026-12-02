@@ -134,7 +134,7 @@ eats_measured :: proc(line: Line_Kind) -> (m: Measured) {
 		free(server)
 		free(client)
 	}
-	server.world.soldiers[0].loadout = {.AK74, .Knife}
+	server.world.soldiers[0].loadout = {.AK74, .Knife, .Jets}
 	game.soldier_place(server, 0, .Alpha, remote = true)
 	game.soldier_place(server, 1, .Bravo, remote = false)
 	// the target near the shooter: at another of the shooter's team's spawns
