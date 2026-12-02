@@ -873,22 +873,22 @@ shuriken_pick_up :: proc(world: ^World, resources: ^Resources, pickup: Shuriken_
 	bullet.active = false
 	soldier := &world.soldiers[pickup.soldier]
 	full := resources.weapons[.Shuriken].stats.ammo
-	// A shuriken is a secondary: top up the one in hand, else the one in the other hand,
-	// else take this one into the secondary hand (replacing what was there).
+	// Top up a shuriken already in either hand; with neither, take it into an empty
+	// primary hand, as a dropped gun is taken. Never replace the other hand's weapon.
 	if soldier.arsenal.primary.weapon == .Shuriken {
 		soldier.arsenal.primary.ammo = min(soldier.arsenal.primary.ammo + 1, full)
 	} else if soldier.arsenal.secondary.weapon == .Shuriken {
 		soldier.arsenal.secondary.ammo = min(soldier.arsenal.secondary.ammo + 1, full)
-	} else {
-		soldier.arsenal.secondary = weapon_state(resources, .Shuriken)
-		soldier.arsenal.secondary.ammo = 1
+	} else if soldier.arsenal.primary.weapon == .Punch {
+		soldier.arsenal.primary = weapon_state(resources, .Shuriken)
+		soldier.arsenal.primary.ammo = 1
 	}
 }
 
-// The nearest living soldier within reach takes a stuck shuriken, on the server's word.
-// It is a secondary, so a soldier carrying a rifle can take it too: it goes into the
-// secondary hand, or tops up the shuriken already there. Only a soldier whose shuriken
-// is full is passed over.
+// The nearest living soldier within reach takes a stuck shuriken, on the server's word:
+// one with a shuriken in either hand tops it up; one with an empty primary hand takes it
+// there. A soldier with both hands full of other weapons is passed over, not robbed of
+// the other hand's weapon.
 judge_shuriken_pickup :: proc(world: ^World, resources: ^Resources, id: Bullet_Id, authority: ^Authority, out: ^Tick_Output) {
 	if authority == nil do return
 	bullet := &world.bullets[id]
@@ -906,7 +906,7 @@ judge_shuriken_pickup :: proc(world: ^World, resources: ^Resources, id: Bullet_I
 			rule(world, resources, Shuriken_Pickup{soldier = Soldier_Id(i), bullet = id}, out)
 			return
 		}
-		if !in_hand && !in_other {
+		if !in_hand && !in_other && soldier.arsenal.primary.weapon == .Punch {
 			rule(world, resources, Shuriken_Pickup{soldier = Soldier_Id(i), bullet = id}, out)
 			return
 		}
