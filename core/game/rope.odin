@@ -342,7 +342,6 @@ rope_payout :: proc(soldier: ^Soldier) {
 // against the momentum always works.
 @(private = "file")
 rope_swing :: proc(resources: ^Resources, soldier: ^Soldier, left, right: bool) {
-	rope := &soldier.rope
 	d := soldier.body.pos - rope_end(soldier)
 	len := utils.length(d)
 	if len < 0.001 do return
