@@ -31,7 +31,6 @@ Menus :: struct {
 	weapons_back: bool,   // the weapons menu was open as the escape menu opened, and comes back as it closes
 	cursor:       [2]f32, // where the game's cursor is, in units
 	width:        f32,    // the view's width, in units
-	by:           f32,    // how much bigger than laid out the menus are drawn, as the HUD's parts (zoom.odin); 0 or 1 scaled
 	online:       bool,   // on a server: the windows and spectating are offered
 	// what the windows page through, as the match keeps it: who is on (the kick window
 	// passes over empty slots, as GameMenus.pas does), which is me (whom it will not
@@ -40,6 +39,7 @@ Menus :: struct {
 	me:           sim.Soldier_Id,
 	map_count:    int,
 	guns_off:     res.Weapon_Set, // the guns the server gives nobody: greyed out, and never picked
+	rope:         bool,           // whether the rope is allowed here (sv_rope): the boots row is offered, or not
 	kick_index:   sim.Soldier_Id, // the player the kick window shows
 	map_index:    int,            // the map the map window shows
 }
@@ -49,6 +49,7 @@ Menu_Action :: union {
 	Leave,
 	Pick_Primary,
 	Pick_Secondary,
+	Pick_Gear,
 	Pick_Team,
 	Kick_Player,
 	Vote_Map,
@@ -67,6 +68,9 @@ Pick_Primary :: struct {
 Pick_Secondary :: struct {
 	weapon: res.Weapon,
 }
+
+// The boots: the match toggles the gear, jets to a rope and back.
+Pick_Gear :: struct {}
 
 Pick_Team :: struct {
 	team: res.Team,
@@ -108,7 +112,8 @@ Window_Button :: enum {
 ESCAPE_SIZE :: [2]f32{300, 200}
 WINDOW_BOX :: rl.Rectangle{125, 355, 370, 90}
 PRIMARIES :: 10 // the weapons menu's first buttons; the secondaries follow
-SECONDARIES :: 5
+SECONDARIES :: 4
+BOOTS :: PRIMARIES + SECONDARIES // the weapons menu's boots row, when the game has the rope
 
 // A button where it is, and whether it is offered.
 Button :: struct {
@@ -178,6 +183,8 @@ menu_buttons :: proc(menus: ^Menus, menu: Menu) -> (buttons: Buttons) {
 			row := f32(i + 1 if i >= PRIMARIES else i) // a row's gap before the secondaries
 			sa.append(&buttons, Button{{35, 154 + 18 * row, 235, 18}, true}) // as tall as the rows are apart: no dead strip between them
 		}
+		// the boots row at the foot, when the game has the rope
+		if menus.rope do sa.append(&buttons, Button{{35, 154 + 18 * f32(BOOTS + 1), 235, 18}, true})
 	case .Kick, .Map:
 		b := WINDOW_BOX
 		choose: rl.Rectangle = {b.x + 105, b.y + 55, 90, 25} if menu == .Kick else {b.x + 120, b.y + 55, 90, 25}
@@ -200,28 +207,13 @@ menu_box :: proc(menus: ^Menus, menu: Menu) -> rl.Rectangle {
 	return {}
 }
 
-// How a menu is drawn, unscaled (Menus.by): the escape menu about its middle, as the
-// original centres it on the window at its own size; the others about their box's corner.
-menu_zoom :: proc(menus: ^Menus, menu: Menu) -> Zoom {
-	box := menu_box(menus, menu)
-	at := [2]f32{box.x, box.y}
-	if menu == .Escape do at += {box.width / 2, box.height / 2}
-	return {at, menus.by if menus.by > 0 else 1}
-}
-
-// What is drawn of `menu` until zoom_end drawn as its zoom has it.
-menu_zoom_begin :: proc(u: ^ui.Ui, menus: ^Menus, menu: Menu) -> Zoom {
-	z := menu_zoom(menus, menu)
-	return zoom_around(u, z.at, z.by)
-}
-
 // The open menu's button the cursor is on, if any.
 menus_hovered :: proc(menus: ^Menus) -> (menu: Menu, button: int, ok: bool) {
 	for m in menus.open {
 		buttons := menu_buttons(menus, m)
-		c := unzoomed(menu_zoom(menus, m), menus.cursor)
 		for b, i in sa.slice(&buttons) {
 			r := b.rect
+			c := menus.cursor
 			if b.shown && c.x > r.x && c.x < r.x + r.width && c.y > r.y && c.y < r.y + r.height do return m, i, true
 		}
 	}
@@ -282,6 +274,7 @@ choose :: proc(menus: ^Menus, menu: Menu, button: int) -> Menu_Action {
 		menus_show(menus, .Team, false)
 		return Pick_Team{res.Team(button + 1)}
 	case .Weapons:
+		if button == BOOTS do return Pick_Gear{} // the boots: the match toggles the gear
 		weapon := res.Weapon(button + 1)
 		if weapon in menus.guns_off do return nil
 		if button >= PRIMARIES do return Pick_Secondary{weapon}

@@ -26,18 +26,14 @@ Art :: struct {
 	map_texture:   rl.Texture2D,  // none where the mod hasn't the map's: the polygons are their colours alone
 	edge_texture:  rl.Texture2D,  // the polygons' outer edges' (map.odin); none where the mod hasn't one
 	edges:         [Polygon_Layer][]Map_Edge, // the outer edges, by the layer they are drawn under
-	map_shader:    Map_Shader,    // the polygons' and edges' where graphics shade them (map.odin), made when first needed
 	scenery:       []Atlas_Image, // by the map's scenery index; none where the mod hasn't the image
 	scenery_atlas: Atlas,         // the scenery's images
 	sprite_atlas:  Atlas,         // every sprite's image
 	gostek:        Gostek_Art,
-	air_animations: ^res.Air_Animations,
-	air_tuning: res.Air_Tuning,
-	air_styles: res.Air_Styles, // which airborne clips the player draws, from the config each frame
-	air_transitions: [sim.MAX_PLAYERS]Air_Transition,
 	bullets:       Bullet_Art,
 	things:        Thing_Art,
 	sparks:        Spark_Art,
+	hook:          Sprite, // the grapple at the rope's end
 }
 
 // The art for `polymap`: the mod's, the map's own in `map_dirs` (its folders of art, as it
@@ -74,21 +70,17 @@ art_map_load :: proc(art: ^Art, mod: res.Mod, polymap: ^res.Poly_Map, map_dirs: 
 // The sprites, the mod's whatever the map: the soldiers', the bullets', the things' and
 // the sparks', into one atlas.
 art_sprites_load :: proc(art: ^Art, mod: res.Mod) {
-	free(art.air_animations)
-	art.air_animations = res.air_animations_load(sim.DATA_DIR)
 	art.sprite_atlas = {side = ATLAS_SIDE}
 	source := Source{mod, &art.sprite_atlas, source_listings()}
 	gostek_load(&art.gostek, source)
 	art.bullets = bullets_load(source)
 	art.things = things_load(source)
 	art.sparks = sparks_load(source)
+	art.hook = sprite_load(source, "gostek-gfx/hook.png", nil)
 	atlas_mipmap(&art.sprite_atlas)
 }
 
 art_destroy :: proc(art: ^Art) {
-	poa_hair_destroy(&art.gostek.poa)
-	free(art.air_animations)
-	map_shader_destroy(&art.map_shader)
 	art_map_destroy(art)
 	atlas_destroy(&art.sprite_atlas)
 	art^ = {}
@@ -110,12 +102,10 @@ art_map_destroy :: proc(art: ^Art) {
 // leaves them out), the back scenery, the bullets behind the soldiers, the soldiers, the
 // things' sprites in front of them, the sparks, the middle scenery, the flags' cloth and
 // the kits over that, then the map's polygons and the front scenery over everything.
-// `me` is the player's own soldier, which graphics.original_soldiers leaves as it is.
-draw_world :: proc(art: ^Art, game: ^sim.Game, frame: ^Frame, sparks: ^Sparks, camera: Camera, area: rl.Rectangle, graphics: ^res.Graphics_Settings, me: sim.Soldier_Id) {
+draw_world :: proc(art: ^Art, game: ^sim.Game, frame: ^Frame, sparks: ^Sparks, camera: Camera, area: rl.Rectangle, graphics: ^res.Graphics_Settings) {
 	polymap := &game.polymap
 	seconds := rl.GetTime() // what pulses goes by it
 	sky := sky_of(polymap, graphics)
-	look := map_look_of(graphics)
 	draw_sky_behind(sky, camera)
 	rl.BeginMode2D(camera_raylib(camera, area))
 	rl.BeginBlendMode(.ALPHA_PREMULTIPLY)
@@ -127,17 +117,18 @@ draw_world :: proc(art: ^Art, game: ^sim.Game, frame: ^Frame, sparks: ^Sparks, c
 	}
 
 	draw_sky(sky, polymap, camera)
-	if !graphics.smooth_polygons do draw_edges(art, .Background, look) // under the polygons, which cover their inner half
-	draw_polygons(art, polymap, .Background, look)
+	if !graphics.smooth_polygons do draw_edges(art, .Background) // under the polygons, which cover their inner half
+	draw_polygons(art, polymap, .Background)
 	if graphics.scenery do draw_scenery(art, polymap, .Behind_Map)
 	draw_bullets(&art.bullets, &game.world, frame.alpha, graphics.grenade_color, graphics.trails)
-	draw_soldiers(art, game, frame, graphics.grenade_color, graphics.original_soldiers, me)
-	draw_things(&art.things, game, &frame.figures, .Sprites, frame.alpha, seconds)
+	draw_ropes(art, game, frame)
+	draw_soldiers(art, game, frame, graphics.grenade_color, graphics.original_soldiers)
+	draw_things(&art.things, game, .Sprites, frame.alpha, seconds)
 	draw_sparks(&art.sparks, sparks, frame.alpha)
 	draw_scenery(art, polymap, .Behind_Players)
-	draw_things(&art.things, game, &frame.figures, .Quads, frame.alpha, seconds)
-	if !graphics.smooth_polygons do draw_edges(art, .Terrain, look)
-	draw_polygons(art, polymap, .Terrain, look)
+	draw_things(&art.things, game, .Quads, frame.alpha, seconds)
+	if !graphics.smooth_polygons do draw_edges(art, .Terrain)
+	draw_polygons(art, polymap, .Terrain)
 	draw_scenery(art, polymap, .In_Front)
 	if graphics.hitboxes do draw_hitboxes(game, frame)
 }

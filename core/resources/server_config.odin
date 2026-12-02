@@ -52,6 +52,7 @@ Host_Settings :: struct {
 	max_grenades:       i32 `jsoncomment:"the grenades a soldier carries at most, and is placed with, 0 to 5; 0 for none, and no grenade kits on the maps"`,
 	medikit_cooldown:   i32 `jsoncomment:"seconds before a second medikit, as sv_healthcooldown; 0 for none"`,
 	shuriken:           bool `jsoncomment:"the shuriken secondary is available (sv_shuriken): false gives it to nobody and greys it out in the weapons menu"`,
+	rope:               bool `jsoncomment:"the rope gear replaces the jets for a soldier that chooses it in the weapons menu; off, every soldier's boots are jets"`,
 	vote_percent:       i32 `jsoncomment:"the percentage of players whose yes passes a vote"`,
 	scripts:            string `jsoncomment:"the folder of Lua scripts the server runs: every .lua in it, in name order (docs/scripting.md); a .lua.disabled is passed over; none ship with the server, and examples are at https://github.com/soldatreloaded/soldatreloaded-scripts; empty for none"`,
 }
