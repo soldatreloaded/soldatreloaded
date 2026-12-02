@@ -39,13 +39,16 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.app }}-${{ matrix.os }}
-          path: build/dist/*
+          path: |
+            build/dist/*.zip
+            build/dist/manifest.*.json
           if-no-files-found: error
 
   publish:
     needs: package
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -60,4 +63,4 @@ jobs:
           set -euo pipefail
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
-          gh release create "$TAG" dist/* --title "$TAG" --notes-from-tag $pre
+          gh release create "$TAG" dist/*.zip dist/*.json --title "$TAG" --notes-from-tag $pre
