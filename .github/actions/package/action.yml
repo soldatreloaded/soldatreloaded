@@ -12,7 +12,8 @@ description: >
 #   soldatreloaded-<platform>/           the game's install, unpacked (windows, linux, macos)
 #   soldatreloaded-<platform>.zip        what a player downloads
 #   manifest.<platform>.json             every file in it, by hash, for the launcher
-#   soldatreloaded-server.zip            the server, for Linux alone
+#   soldatreloaded-server.zip            the server, for Linux x64
+#   soldatreloaded-server-windows.zip    the same for Windows x64
 #   soldatreloaded-server-linux-arm64.zip  the same for arm64 Linux (a Raspberry Pi, an
 #                                        arm cloud machine)
 #
@@ -50,14 +51,18 @@ runs:
         esac
         case "$APP" in
           client) name="soldatreloaded-$platform"; program="soldatreloaded$exe" ;;
-          server) name="soldatreloaded-server"; program="soldatreloaded-server" ;;
+          server)
+            if [ "$platform" = windows ]; then
+              name="soldatreloaded-server-windows"; program="soldatreloaded-server.exe"
+            else
+              name="soldatreloaded-server"; program="soldatreloaded-server"
+            fi
+            ;;
           *) echo "::error::app is client or server, not $APP"; exit 1 ;;
         esac
-        if [ "$APP" = server ] && [ "$platform" != linux ]; then
-          echo "::error::the server is released for Linux alone"; exit 1
-        fi
-        # arm64 has the server alone, under a name of its own; x64 keeps the plain one,
-        # which the hosted servers' image fetches.
+        # Linux arm64 has the server alone, under a name of its own; x64 keeps the plain
+        # one, which the hosted servers' image fetches. Windows has its own name, so its
+        # zip doesn't sit beside the Linux one.
         if [ "$RUNNER_ARCH" = ARM64 ] && [ "$platform" = linux ]; then # macOS is arm64 too, and builds universal
           if [ "$APP" != server ] || [ "$platform" != linux ]; then
             echo "::error::arm64 has the server on Linux alone"; exit 1
